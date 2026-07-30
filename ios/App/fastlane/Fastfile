@@ -1,0 +1,91 @@
+default_platform(:ios)
+
+# Solo-developer setup: no Fastlane Match, no separate certificates repo.
+# Auth is via an App Store Connect API key (no Apple ID password needed).
+# Identical pipeline shape to the sibling Hot Streak Habits app — see that
+# repo's Fastfile/README for the full rationale behind each step below.
+#
+# This explicitly fetches a distribution certificate (`cert`) and an
+# App Store-type provisioning profile (`sigh`, whose default `type` is
+# "appstore") up front, then builds with manual signing pointed at
+# exactly that profile, rather than relying on fully automatic signing.
+platform :ios do
+  desc "Build and upload a new build to TestFlight"
+  lane :beta do
+    app_identifier = "com.Niloc.coldturkeytracker"
+    keychain_path = File.expand_path("~/Library/Keychains/ci_build-db")
+    # Stable across runs (a GitHub secret, not randomly generated per run)
+    # so a keychain restored from cache (see the workflow's "Cache CI
+    # keychain" step) can actually still be unlocked with it.
+    keychain_password = ENV["CI_KEYCHAIN_PASSWORD"]
+
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_CONTENT"],
+      is_key_content_base64: true,
+    )
+
+    if File.exist?(keychain_path)
+      sh("security unlock-keychain -p '#{keychain_password}' '#{keychain_path}'")
+      sh("security set-keychain-settings -t 3600 -u '#{keychain_path}'")
+      sh("security list-keychains -d user -s '#{keychain_path}' ~/Library/Keychains/login.keychain-db")
+      sh("security default-keychain -d user -s '#{keychain_path}'")
+    else
+      create_keychain(
+        name: "ci_build",
+        password: keychain_password,
+        default_keychain: true,
+        unlock: true,
+        timeout: 3600,
+        lock_when_sleeps: false,
+      )
+    end
+
+    # cert has its own separate keychain_path default (login.keychain-db)
+    # that does NOT automatically follow create_keychain's default_keychain
+    # setting — without this, the certificate gets created in the old
+    # unprotected keychain instead of the one we just set up. When the
+    # cache already has a valid certificate for this account, cert's own
+    # default behavior (force: false) detects and reuses it instead of
+    # creating a new one — which is what stops every run from burning
+    # through Apple's certificate quota.
+    cert(
+      api_key: api_key,
+      keychain_path: keychain_path,
+      keychain_password: keychain_password,
+    )
+
+    sigh(
+      api_key: api_key,
+      app_identifier: app_identifier,
+    )
+
+    # Apple rejects any TestFlight upload that doesn't have a higher
+    # build number than the last one for this app. Ask App Store Connect
+    # what the last uploaded build number actually was and increment from
+    # there automatically, rather than relying on a hardcoded number.
+    last_build = latest_testflight_build_number(api_key: api_key, app_identifier: app_identifier)
+    increment_build_number(build_number: last_build + 1, xcodeproj: "App.xcodeproj")
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: "App.xcodeproj",
+      code_sign_identity: "Apple Distribution",
+      profile_name: lane_context[SharedValues::SIGH_NAME],
+      team_id: ENV["APPLE_TEAM_ID"],
+    )
+
+    build_app(
+      project: "App.xcodeproj",
+      scheme: "App",
+      configuration: "Release",
+      export_method: "app-store",
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      skip_waiting_for_build_processing: true,
+    )
+  end
+end
