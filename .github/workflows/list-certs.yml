@@ -1,0 +1,27 @@
+name: List Certificates (diagnostic)
+
+# Temporary, read-only diagnostic — lists Apple Developer account
+# certificates (id + serial) so downloaded .cer files can be matched to
+# their real IDs. Doesn't touch signing, keychains, or builds.
+on:
+  workflow_dispatch:
+
+jobs:
+  list:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+          working-directory: ios/App
+
+      - name: List certificates
+        working-directory: ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+        run: bundle exec fastlane list_certs
