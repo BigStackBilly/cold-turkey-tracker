@@ -10,6 +10,23 @@ default_platform(:ios)
 # "appstore") up front, then builds with manual signing pointed at
 # exactly that profile, rather than relying on fully automatic signing.
 platform :ios do
+  # Temporary read-only diagnostic — lists every certificate on the
+  # account (id, serial, expiration), touching nothing. Safe to delete
+  # once the current cert mixup is resolved.
+  desc "List account certificates — read-only, creates/changes nothing"
+  lane :list_certs do
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_CONTENT"],
+      is_key_content_base64: false,
+    )
+
+    Spaceship::ConnectAPI::Certificate.all.each do |c|
+      UI.message("CERT id=#{c.id} serial=#{c.serial_number} name=#{c.display_name} expires=#{c.expiration_date} type=#{c.certificate_type}")
+    end
+  end
+
   desc "Build and upload a new build to TestFlight"
   lane :beta do
     app_identifier = "com.Niloc.coldturkeytracker"

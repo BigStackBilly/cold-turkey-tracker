@@ -31,8 +31,18 @@ jobs:
       # Persists the signing certificate + private key across runs, so a
       # fresh Distribution certificate never needs to be created (and
       # Apple's certificate quota never gets hit) on every single build.
-      - name: Cache CI keychain
-        uses: actions/cache@v4
+      #
+      # Split into explicit restore/save (rather than the combined
+      # actions/cache@v4 shorthand) because the combined version's save
+      # runs as an automatic post-step that silently does NOT fire when a
+      # later step in the job fails — confirmed the hard way: a run that
+      # got all the way through creating a fresh certificate and signing
+      # the build, then failed only at the final upload step, still lost
+      # that certificate's private key entirely because the cache was
+      # never saved. The explicit save step below with `if: always()`
+      # fixes that — it runs regardless of what fails later in the job.
+      - name: Restore CI keychain cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/Library/Keychains/ci_build-db
           key: ios-ci-keychain-v1
@@ -46,3 +56,10 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           CI_KEYCHAIN_PASSWORD: ${{ secrets.CI_KEYCHAIN_PASSWORD }}
         run: bundle exec fastlane beta
+
+      - name: Save CI keychain cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Keychains/ci_build-db
+          key: ios-ci-keychain-v1
