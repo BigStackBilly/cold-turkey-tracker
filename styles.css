@@ -1,0 +1,848 @@
+/* ===================================================================
+   COLD TURKEY TRACKER — visual identity
+   Cool "frost" palette: icy blue/white surfaces + a blue-to-cyan
+   gradient reserved ONLY for streak numbers and the active/lit state
+   of a goal. That scarcity is what makes it feel earned. Sibling app
+   to Hot Streak Habits' warm "ember" palette — same structure, cold
+   instead of warm, on purpose.
+   =================================================================== */
+
+:root {
+  --bg: #f2f8ff;
+  --surface: #ffffff;
+  --surface-2: #e8f2ff;
+  --text: #16212e;
+  --text-dim: #70808f;
+  --border: #dce9f7;
+  --shadow: 0 2px 10px rgba(24, 70, 120, 0.08);
+
+  --frost-1: #2f8fff;
+  --frost-2: #6fe3ff;
+  --frost-gradient: linear-gradient(135deg, var(--frost-1), var(--frost-2));
+  --accent: #10b981;
+  --danger: #e63946;
+
+  --radius-lg: 22px;
+  --radius-md: 16px;
+  --radius-sm: 10px;
+}
+
+[data-theme="dark"] {
+  --bg: #0d1420;
+  --surface: #16202e;
+  --surface-2: #1c2838;
+  --text: #eaf3ff;
+  --text-dim: #93a4b8;
+  --border: #263547;
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* Cosmetic theme packs (see THEME_PACKS in index.html) — each just swaps
+   the frost gradient stops, so every ".lit" state, streak number, FAB,
+   and milestone banner re-colors for free. */
+[data-pack="sunrise"] { --frost-1: #ff8a3d; --frost-2: #ffd166; }
+[data-pack="violet"] { --frost-1: #8b5cf6; --frost-2: #ec4899; }
+[data-pack="emerald"] { --frost-1: #10b981; --frost-2: #a3e635; }
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+input, textarea {
+  font-family: inherit;
+}
+
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+/* ---------- Header ---------- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(20px, env(safe-area-inset-top)) 20px 8px;
+}
+
+.app-title {
+  font-family: 'Baloo 2', sans-serif;
+  font-weight: 800;
+  font-size: 28px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The mascot: a turkey, kept in its natural color always — unlike the
+   flame/snowflake marks, the turkey has too many distinct colors (comb,
+   feathers, tail, legs) for a single hue-rotate to read as a clean tint;
+   it just came out a muddy teal. Temperature is communicated with a
+   small badge instead (see .mascot-badge below), and the paid cosmetic
+   packs still show up everywhere else that matters (streak numbers, FAB,
+   milestone banner) via the shared --frost-1/--frost-2 variables. */
+.app-title .mascot, .empty-state .emoji.mascot {
+  position: relative;
+  display: inline-flex;
+  filter: drop-shadow(0 2px 4px rgba(47, 143, 255, 0.25));
+}
+
+.mascot-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  font-size: 0.4em;
+  line-height: 1;
+}
+
+/* The "heats up" alert state: the badge swaps from ❄️ to 🔥 (see JS) and
+   pulses — a functional nudge that something needs your attention, not
+   just decoration. */
+.mascot-badge.warm {
+  animation: mascot-heat-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mascot-heat-pulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 2px rgba(230, 57, 70, 0.6)); }
+  50% { transform: scale(1.25); filter: drop-shadow(0 0 5px rgba(230, 57, 70, 0.9)); }
+}
+
+.mascot-emoji {
+  display: inline-block;
+  animation: mascot-idle 3s ease-in-out infinite;
+}
+
+/* A cold-turkey mascot with a slow, content sway when things are fine... */
+@keyframes mascot-idle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(-6deg); }
+}
+
+/* ...and a quick agitated shiver once it's heated up and something needs
+   your attention. */
+.mascot-emoji.mascot-shiver {
+  animation: mascot-shiver 0.5s ease-in-out infinite;
+}
+
+@keyframes mascot-shiver {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-1px, 0) rotate(-5deg); }
+  50% { transform: translate(1px, 0) rotate(5deg); }
+  75% { transform: translate(-1px, 0) rotate(-3deg); }
+}
+
+.header-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.theme-toggle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* Unread-style badge on the theme-shop icon — clears permanently the
+   first time the shop is opened (cosmetics.shopViewed), regardless of
+   whether anything was bought. Pure discovery nudge, not a purchase gate. */
+.unread-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid var(--surface);
+}
+
+/* ---------- Empty state ---------- */
+
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 32px;
+  gap: 10px;
+}
+
+.empty-state .emoji {
+  font-size: 56px;
+  margin-bottom: 6px;
+}
+
+.empty-state h2 {
+  font-family: 'Baloo 2', sans-serif;
+  font-size: 22px;
+  margin: 0;
+}
+
+.empty-state p {
+  color: var(--text-dim);
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* .btn normally lives in a flex ROW (.modal-buttons) where flex:1 is what
+   we want. The empty-state button sits in a flex COLUMN instead, so that
+   same flex:1 would stretch it to fill all remaining vertical space. */
+.empty-state .btn-primary {
+  flex: none;
+}
+
+/* ---------- Goal list ---------- */
+
+.goal-list {
+  flex: 1;
+  padding: 8px 16px 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.goal-card {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--border);
+  transition: transform 0.15s ease;
+}
+
+.goal-card.just-completed {
+  animation: card-pop 0.3s ease;
+}
+
+@keyframes card-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
+
+.goal-top-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The main tap target: tapping anywhere on the emoji+name+streak area
+   marks today's check-in done. Minimum 44px tall per mobile tap-target
+   guidelines. */
+.goal-tap-area {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  text-align: left;
+  padding: 4px 0;
+}
+
+.goal-emoji-ring {
+  width: 50px;
+  height: 50px;
+  min-width: 50px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s ease, border-color 0.25s ease;
+}
+
+.goal-emoji-ring.lit {
+  background: var(--frost-gradient);
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(47, 143, 255, 0.45);
+}
+
+.goal-emoji-ring.just-lit {
+  animation: ignite 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes ignite {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.3) rotate(-8deg); }
+  70% { transform: scale(0.95) rotate(4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+.goal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.goal-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.goal-name {
+  font-weight: 600;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.goal-streak-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.due-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--frost-1);
+  background: color-mix(in srgb, var(--frost-1) 14%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  animation: due-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes due-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.goal-streak-num {
+  font-family: 'Baloo 2', sans-serif;
+  font-weight: 800;
+  font-size: 20px;
+  background: var(--frost-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: transform 0.2s ease;
+}
+
+.goal-streak-num.bump {
+  animation: bump 0.35s ease;
+}
+
+@keyframes bump {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+.goal-streak-label {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.goal-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.goal-longest {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.goal-saved {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.goal-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--text-dim);
+}
+
+.icon-btn:active {
+  background: var(--surface-2);
+}
+
+/* ---------- Week dots ---------- */
+
+.week-row {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 30px;
+}
+
+.week-day-label {
+  font-size: 10px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.week-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.week-dot.hit {
+  background: var(--frost-gradient);
+  border-color: transparent;
+  color: white;
+}
+
+/* Due today, not done yet — still on time, just needs attention. */
+.week-dot.due {
+  border-color: var(--frost-1);
+  color: var(--frost-1);
+  font-weight: 800;
+  animation: due-pulse 1.6s ease-in-out infinite;
+}
+
+/* A day that passed with nothing logged — this is what broke the streak. */
+.week-dot.missed {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.week-dot.today {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* ---------- Floating add button ---------- */
+
+.fab {
+  position: fixed;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.fab button {
+  pointer-events: auto;
+  background: var(--frost-gradient);
+  color: white;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 15px 26px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 6px 20px rgba(47, 143, 255, 0.4);
+  min-height: 48px;
+}
+
+.fab button:active {
+  transform: scale(0.96);
+}
+
+/* ---------- Modal ---------- */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 14, 24, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 30;
+  animation: fade-in 0.15s ease;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-sheet {
+  background: var(--bg);
+  width: 100%;
+  max-width: 480px;
+  border-radius: 24px 24px 0 0;
+  padding: 20px 20px max(24px, env(safe-area-inset-bottom));
+  max-height: 88vh;
+  overflow-y: auto;
+  animation: slide-up 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes slide-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.modal-sheet h2 {
+  font-family: 'Baloo 2', sans-serif;
+  font-size: 20px;
+  margin: 4px 0 16px;
+}
+
+.reflection-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 4px 0 20px;
+}
+
+.reflection-emoji {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: var(--surface-2);
+  border: 2px solid var(--danger);
+  filter: grayscale(0.4);
+}
+
+.reflection-title {
+  font-family: 'Baloo 2', sans-serif;
+  font-size: 19px;
+  margin: 0 0 4px;
+  color: var(--danger);
+}
+
+.reflection-subtitle {
+  font-size: 14px;
+  color: var(--text-dim);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+  display: block;
+}
+
+.field-optional {
+  font-weight: 400;
+  text-transform: none;
+}
+
+.reason-quote {
+  font-size: 14px;
+  font-style: italic;
+  color: var(--text);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin: 0 0 16px;
+  line-height: 1.5;
+}
+
+.reason-input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.4;
+  min-height: 76px;
+  resize: vertical;
+  margin-bottom: 18px;
+}
+
+.reason-input:focus {
+  outline: none;
+  border-color: var(--frost-1);
+}
+
+.name-input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  margin-bottom: 18px;
+}
+
+.name-input:focus {
+  outline: none;
+  border-color: var(--frost-1);
+}
+
+.cost-input-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 22px;
+  overflow: hidden;
+}
+
+.cost-input-row:focus-within {
+  border-color: var(--frost-1);
+}
+
+.cost-prefix {
+  padding: 14px 0 14px 16px;
+  color: var(--text-dim);
+  font-size: 16px;
+}
+
+.cost-input {
+  flex: 1;
+  width: 100%;
+  padding: 14px 16px 14px 6px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+}
+
+.cost-input:focus {
+  outline: none;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.emoji-option {
+  aspect-ratio: 1;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.emoji-option.selected {
+  background: var(--frost-gradient);
+  border-color: transparent;
+  transform: scale(1.05);
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+}
+
+.theme-option.selected {
+  border-color: var(--frost-1);
+}
+
+.theme-swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.theme-name {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.theme-status {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.theme-note {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
+  line-height: 1.4;
+  margin: 4px 0 18px;
+}
+
+.modal-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.modal-buttons-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.modal-buttons-column .btn {
+  line-height: 1.3;
+  padding: 12px 16px;
+}
+
+.btn {
+  flex: 1;
+  min-height: 48px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.btn-primary {
+  background: var(--frost-gradient);
+  color: white;
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+}
+
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.btn-danger {
+  background: none;
+  color: var(--danger);
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 44px;
+}
+
+/* ---------- Milestone celebration ---------- */
+
+.milestone-banner {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--frost-gradient);
+  color: white;
+  padding: 12px 20px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(47, 143, 255, 0.45);
+  z-index: 50;
+  animation: banner-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  white-space: nowrap;
+}
+
+@keyframes banner-in {
+  from { transform: translate(-50%, -20px); opacity: 0; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
+
+.reminder-banner {
+  background: var(--accent);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.45);
+}
+
+.confetti-piece {
+  position: fixed;
+  top: -10px;
+  width: 8px;
+  height: 14px;
+  z-index: 49;
+  pointer-events: none;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: forwards;
+}
+
+@keyframes confetti-fall {
+  to {
+    transform: translateY(110vh) rotate(600deg);
+    opacity: 0.9;
+  }
+}
