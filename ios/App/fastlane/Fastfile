@@ -105,4 +105,67 @@ platform :ios do
       skip_waiting_for_build_processing: true,
     )
   end
+
+  desc "Push App Store listing metadata/screenshots and submit the latest build for review"
+  lane :release do
+    app_identifier = "com.Niloc.coldturkeytracker"
+
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_CONTENT"],
+      is_key_content_base64: false,
+    )
+
+    # Work around a confirmed, still-open fastlane bug (fastlane/fastlane#20538,
+    # "Uploading the very first version of my app yields `No data`"): deliver's
+    # upload_metadata unconditionally calls fetch_app_store_review_detail,
+    # which crashes trying to parse an empty response when no review detail
+    # exists yet for this app version. Pre-creating that record directly
+    # means it already exists by the time deliver looks for it. See the
+    # sibling apps under My Habit Cloud for the full rationale.
+    begin
+      app = Spaceship::ConnectAPI::App.find(app_identifier)
+      version = app.get_app_store_versions.find { |v| v.version_string == "1.0" }
+      version ||= app.create_app_store_version!(platform: "IOS", version_string: "1.0")
+
+      version.create_app_store_review_detail(
+        attributes: {
+          contactFirstName: "Niloc",
+          contactLastName: "Dekkers",
+          contactPhone: "+31627240888",
+          contactEmail: "hotstreakhabits@gmail.com",
+          demoAccountRequired: false,
+        },
+      )
+      UI.message("Created App Store review detail contact info")
+    rescue => e
+      UI.message("Review detail pre-creation skipped/failed (may already exist), continuing (#{e.message})")
+    end
+
+    # Manual release on purpose — even once Apple approves this, it should
+    # stay dark until a human explicitly flips it live, not go public the
+    # moment review clears.
+    #
+    # Apple requires age rating, App Privacy data-usage declaration, content
+    # rights, and pricing to be set before a first submission will be
+    # accepted — none of these are automatable here. These need a manual
+    # pass per app in App Store Connect before this lane's submit_for_review
+    # will actually succeed.
+    deliver(
+      api_key: api_key,
+      app_identifier: app_identifier,
+      app_version: "1.0",
+      submit_for_review: true,
+      automatic_release: false,
+      run_precheck_before_submit: false,
+      force: true,
+      skip_binary_upload: true,
+      overwrite_screenshots: true,
+      submission_information: {
+        add_id_info_uses_idfa: false,
+        export_compliance_uses_encryption: false,
+      },
+    )
+  end
 end
